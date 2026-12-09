@@ -1,0 +1,329 @@
+
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Snake - 30 Levels</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;background:#101820;color:white;
+  font-family:Arial;text-align:center;
+  touch-action:pan-y;
+}
+h1{color:#55ef85;margin:14px 0 8px}
+#info{
+  display:flex;justify-content:center;
+  gap:16px;flex-wrap:wrap;margin:10px;
+}
+canvas{
+  background:#172b25;border:3px solid #55ef85;
+  width:min(94vw,500px);height:auto;
+  display:block;margin:10px auto;
+  border-radius:8px;touch-action:none;
+}
+button{
+  border:0;border-radius:10px;padding:12px 18px;
+  margin:5px;background:#55ef85;color:#102018;
+  font-weight:bold;font-size:16px;
+}
+#controls{
+  display:grid;grid-template-columns:repeat(3,60px);
+  justify-content:center;gap:5px;margin:12px auto;
+}
+#controls button{margin:0;padding:12px 0;font-size:22px}
+#message{min-height:25px;color:#ffd166;font-weight:bold}
+</style>
+</head>
+<body>
+
+<h1>🐍 SNAKE</h1>
+
+<div id="info">
+  <span>Level: <b id="level">1</b>/30</span>
+  <span>Score: <b id="score">0</b></span>
+  <span>Apples: <b id="apples">0</b></span>
+  <span>Lives: <b id="lives">3</b></span>
+</div>
+
+<canvas id="game" width="500" height="500"></canvas>
+
+<div id="message">Ăn táo để hoàn thành level!</div>
+
+<button onclick="togglePause()">⏸ Pause</button>
+<button onclick="restart()">↻ Restart</button>
+
+<div id="controls">
+  <span></span><button onclick="turn(0,-1)">⬆</button><span></span>
+  <button onclick="turn(-1,0)">⬅</button>
+  <button onclick="turn(0,1)">⬇</button>
+  <button onclick="turn(1,0)">➡</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const N=25, CELL=20;
+const TARGET=5;
+
+let snake,apple,dir,nextDir;
+let obstacles=[];
+let level=1,score=0,apples=0,lives=3;
+let paused=false,gameOver=false,won=false;
+let timer=null;
+
+let bestLevel=Number(localStorage.bestLevel||1);
+let bestScore=Number(localStorage.bestScore||0);
+
+function newSnake(){
+  snake=[
+    {x:12,y:12},
+    {x:11,y:12},
+    {x:10,y:12}
+  ];
+  dir={x:1,y:0};
+  nextDir={x:1,y:0};
+}
+
+function makeMap(){
+  obstacles=[];
+  if(level<4)return;
+
+  let count=Math.min(3+level*2,45);
+
+  for(let i=0;i<count;i++){
+    let p;
+    do{
+      p={x:Math.floor(Math.random()*N),
+         y:Math.floor(Math.random()*N)};
+    }while(
+      snake.some(s=>s.x===p.x&&s.y===p.y) ||
+      (Math.abs(p.x-12)<3&&Math.abs(p.y-12)<3) ||
+      obstacles.some(o=>o.x===p.x&&o.y===p.y)
+    );
+    obstacles.push(p);
+  }
+}
+
+function placeApple(){
+  let p;
+  do{
+    p={x:Math.floor(Math.random()*N),
+       y:Math.floor(Math.random()*N)};
+  }while(
+    snake.some(s=>s.x===p.x&&s.y===p.y) ||
+    obstacles.some(o=>o.x===p.x&&o.y===p.y)
+  );
+  apple=p;
+}
+
+function startLevel(){
+  newSnake();
+  makeMap();
+  placeApple();
+  apples=0;
+  lives=3;
+  paused=false;
+  gameOver=false;
+  won=false;
+  showMessage("Level "+level+" - Ăn "+TARGET+" quả táo!");
+  updateInfo();
+  draw();
+  startTimer();
+}
+
+function updateInfo(){
+  document.getElementById("level").textContent=level;
+  document.getElementById("score").textContent=score;
+  document.getElementById("apples").textContent=apples+"/"+TARGET;
+  document.getElementById("lives").textContent=lives;
+}
+
+function showMessage(t){
+  document.getElementById("message").textContent=t;
+}
+
+function startTimer(){
+  clearInterval(timer);
+  timer=setInterval(update,Math.max(65,180-level*4));
+}
+
+function turn(x,y){
+  if(gameOver||won)return;
+  if(x===-dir.x&&y===-dir.y)return;
+  nextDir={x,y};
+}
+
+function update(){
+  if(paused||gameOver||won)return;
+
+  dir=nextDir;
+  let head={
+    x:snake[0].x+dir.x,
+    y:snake[0].y+dir.y
+  };
+
+  // Đi xuyên cạnh và xuất hiện ở phía đối diện
+  head.x=(head.x+N)%N;
+  head.y=(head.y+N)%N;
+
+  let eating=head.x===apple.x&&head.y===apple.y;
+  let body=eating?snake:snake.slice(0,-1);
+
+  let hitBody=body.some(s=>s.x===head.x&&s.y===head.y);
+  let hitWall=obstacles.some(o=>o.x===head.x&&o.y===head.y);
+
+  if(hitBody||hitWall){
+    lives--;
+    updateInfo();
+
+    if(lives<=0){
+      gameOver=true;
+      clearInterval(timer);
+      showMessage("Game Over! Nhấn Restart để chơi lại.");
+      draw();
+      return;
+    }
+
+    showMessage("Va chạm! Còn "+lives+" mạng.");
+    newSnake();
+    draw();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if(eating){
+    score+=10;
+    apples++;
+    placeApple();
+
+    if(score>bestScore){
+      bestScore=score;
+      localStorage.bestScore=bestScore;
+    }
+
+    if(apples>=TARGET){
+      if(level>=30){
+        won=true;
+        clearInterval(timer);
+        showMessage("🏆 CHÚC MỪNG! Bạn đã hoàn thành 30 level!");
+      }else{
+        level++;
+        if(level>bestLevel){
+          bestLevel=level;
+          localStorage.bestLevel=bestLevel;
+        }
+        showMessage("Level hoàn thành! Sang level "+level);
+        setTimeout(startLevel,1000);
+      }
+    }
+  }else{
+    snake.pop();
+  }
+
+  updateInfo();
+  draw();
+}
+
+function draw(){
+  ctx.clearRect(0,0,500,500);
+
+  // Grid
+  ctx.strokeStyle="#203c32";
+  ctx.lineWidth=0.5;
+  for(let i=0;i<=N;i++){
+    ctx.beginPath();
+    ctx.moveTo(i*CELL,0);
+    ctx.lineTo(i*CELL,500);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(0,i*CELL);
+    ctx.lineTo(500,i*CELL);
+    ctx.stroke();
+  }
+
+  // Obstacles
+  for(let o of obstacles){
+    ctx.fillStyle="#e76f51";
+    ctx.fillRect(o.x*CELL+2,o.y*CELL+2,16,16);
+  }
+
+  // Apple
+  ctx.fillStyle="#ff4545";
+  ctx.beginPath();
+  ctx.arc(apple.x*CELL+10,apple.y*CELL+10,8,0,Math.PI*2);
+  ctx.fill();
+
+  // Snake
+  snake.forEach((s,i)=>{
+    ctx.fillStyle=i===0?"#a8ff60":"#45d483";
+    ctx.fillRect(s.x*CELL+1,s.y*CELL+1,18,18);
+  });
+
+  // Eye
+  let h=snake[0];
+  ctx.fillStyle="#102018";
+  ctx.beginPath();
+  ctx.arc(h.x*CELL+10+dir.x*4,
+          h.y*CELL+10+dir.y*4,2,0,Math.PI*2);
+  ctx.fill();
+}
+
+function togglePause(){
+  if(gameOver||won)return;
+  paused=!paused;
+  showMessage(paused?"Đã tạm dừng":"Tiếp tục!");
+}
+
+function restart(){
+  level=1;
+  score=0;
+  startLevel();
+}
+
+document.addEventListener("keydown",e=>{
+  const keys={
+    ArrowUp:[0,-1],w:[0,-1],
+    ArrowDown:[0,1],s:[0,1],
+    ArrowLeft:[-1,0],a:[-1,0],
+    ArrowRight:[1,0],d:[1,0]
+  };
+  let k=keys[e.key];
+  if(k){
+    e.preventDefault();
+    turn(k[0],k[1]);
+  }
+  if(e.key===" "){
+    e.preventDefault();
+    togglePause();
+  }
+});
+
+// Swipe controls
+let startX=0,startY=0;
+canvas.addEventListener("touchstart",e=>{
+  startX=e.touches[0].clientX;
+  startY=e.touches[0].clientY;
+},{passive:true});
+
+canvas.addEventListener("touchend",e=>{
+  let dx=e.changedTouches[0].clientX-startX;
+  let dy=e.changedTouches[0].clientY-startY;
+
+  if(Math.max(Math.abs(dx),Math.abs(dy))<20)return;
+
+  if(Math.abs(dx)>Math.abs(dy)){
+    turn(dx>0?1:-1,0);
+  }else{
+    turn(0,dy>0?1:-1);
+  }
+},{passive:true});
+
+startLevel();
+</script>
+</body>
+</html>
